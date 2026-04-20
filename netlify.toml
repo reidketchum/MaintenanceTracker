@@ -1,0 +1,12 @@
+# Netlify configuration file
+
+# Enable client-side routing
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Production build settings
+[build]
+  publish = "dist"
+  command = "npm run build"
