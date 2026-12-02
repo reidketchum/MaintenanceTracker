@@ -1,0 +1,996 @@
+<title>Fill Line Shift Toolkit</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: sticky shift bar (status, clock, OEE) over a tabbed tool area. Each tool pairs a big-button capture panel with a "what this costs the shift" readout. */
+:root{
+  --bg:#e9edf1; --surface:#ffffff; --surface-2:#dfe5eb; --ink:#13202a; --muted:#566676; --line:#c8d1da;
+  --accent:#0b6a8a; --accent-ink:#ffffff; --accent-soft:#d3e8ef;
+  --good:#1b7f46; --warn:#a86e00; --bad:#bf3229; --good-soft:#d6efe0; --warn-soft:#f6e6c4; --bad-soft:#f6d7d4;
+  --c-break:#c23a30; --c-co:#6a4fb8; --c-flow:#d28a00; --c-sup:#3a7db6; --c-micro:#c0559a; --c-speed:#86962a; --c-qual:#8a6440; --c-good:#2c9a5a; --c-plan:#b6c0ca;
+  --f-disp:'Barlow Condensed','Arial Narrow',sans-serif; --f-body:'Barlow',system-ui,-apple-system,sans-serif; --f-mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+  --r:6px;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0e141a; --surface:#16202a; --surface-2:#1e2a36; --ink:#e4ebf1; --muted:#93a3b3; --line:#2b3947;
+  --accent:#43b3d6; --accent-ink:#06222c; --accent-soft:#163847;
+  --good:#3cc27a; --warn:#f0b429; --bad:#f0605a; --good-soft:#17382a; --warn-soft:#3a2f12; --bad-soft:#40201f;
+  --c-break:#ef5f57; --c-co:#9a83e6; --c-flow:#f0aa2e; --c-sup:#5aa2dc; --c-micro:#e07cbd; --c-speed:#b3c24a; --c-qual:#c29a72; --c-good:#3cc27a; --c-plan:#3a4856;
+  color-scheme:dark; } }
+:root[data-theme="dark"]{
+  --bg:#0e141a; --surface:#16202a; --surface-2:#1e2a36; --ink:#e4ebf1; --muted:#93a3b3; --line:#2b3947;
+  --accent:#43b3d6; --accent-ink:#06222c; --accent-soft:#163847;
+  --good:#3cc27a; --warn:#f0b429; --bad:#f0605a; --good-soft:#17382a; --warn-soft:#3a2f12; --bad-soft:#40201f;
+  --c-break:#ef5f57; --c-co:#9a83e6; --c-flow:#f0aa2e; --c-sup:#5aa2dc; --c-micro:#e07cbd; --c-speed:#b3c24a; --c-qual:#c29a72; --c-good:#3cc27a; --c-plan:#3a4856;
+  color-scheme:dark; }
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--f-disp);font-weight:700;letter-spacing:.01em;margin:0;text-wrap:balance}
+h2{font-size:1.35rem}
+h3{font-size:1.1rem}
+.mono,.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.sub{color:var(--muted);margin:.2rem 0 0;max-width:68ch}
+.lbl{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* shift bar */
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+.bar-in{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding-block:10px}
+.ident{min-width:0;flex:1 1 220px}
+.ident h1{font-size:1.5rem;line-height:1.1}
+.ident .sub{margin:0;font-size:.85rem}
+.status{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;font-family:var(--f-disp);font-weight:700;font-size:1rem;letter-spacing:.06em;text-transform:uppercase}
+.status::before{content:"";width:10px;height:10px;border-radius:50%;background:currentColor}
+.st-run{background:var(--good-soft);color:var(--good)}
+.st-down{background:var(--bad-soft);color:var(--bad)}
+.st-break{background:var(--surface-2);color:var(--muted)}
+.st-end{background:var(--surface-2);color:var(--ink)}
+.clockbox{display:flex;flex-direction:column;line-height:1.1}
+.clockbox .num{font-size:1.25rem;font-weight:600}
+.oeebox{display:flex;align-items:baseline;gap:6px}
+.oeebox .num{font-size:1.9rem;font-weight:600}
+.ctrls{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:8px 12px;font-weight:600;min-height:40px}
+.btn:hover{border-color:var(--accent)}
+.btn-pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn-danger{border-color:var(--bad);color:var(--bad)}
+.btn-sm{min-height:32px;padding:4px 10px;font-size:.85rem}
+select.btn{padding-right:6px}
+.examplenote{background:var(--warn-soft);color:var(--ink);font-size:.85rem;padding:6px 0}
+.examplenote .wrap{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+
+/* tabs */
+.tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);margin-top:14px;scrollbar-width:thin}
+.tab{border:0;background:none;padding:10px 14px;font-family:var(--f-disp);font-weight:700;font-size:1.05rem;letter-spacing:.03em;color:var(--muted);border-bottom:3px solid transparent;white-space:nowrap}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+main{padding-block:18px 60px}
+.stack{display:flex;flex-direction:column;gap:16px}
+.grid{display:grid;gap:16px}
+.two{grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;min-width:0}
+.card-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+
+/* KPIs */
+.kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;min-width:0}
+.kpi .big{font-family:var(--f-mono);font-size:2rem;font-weight:600;line-height:1.1;margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi .small{color:var(--muted);font-size:.85rem;margin-top:4px}
+.apq{display:flex;gap:12px;margin-top:6px;font-size:.85rem}
+.apq b{font-family:var(--f-mono);font-weight:600}
+.pos{color:var(--good)} .neg{color:var(--bad)} .wrn{color:var(--warn)}
+
+/* timeline */
+.tl svg{display:block;width:100%;height:34px;border-radius:4px}
+.tl-hours{display:grid;margin-top:4px;font-family:var(--f-mono);font-size:.72rem;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:.82rem;color:var(--muted)}
+.sw{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+
+/* loss stack */
+.stackbar{display:flex;height:30px;border-radius:4px;overflow:hidden;background:var(--surface-2)}
+.stackbar div{height:100%;min-width:0}
+.tbl-wrap{overflow-x:auto;margin-top:12px}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th{text-align:left;font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.r,th.r{text-align:right}
+td.num{white-space:nowrap}
+tr.cur td{background:var(--accent-soft)}
+tr.fut td{color:var(--muted)}
+tr.tot td{font-weight:600;border-bottom:0}
+.minibar{height:8px;background:var(--surface-2);border-radius:4px;overflow:hidden;min-width:60px}
+.minibar span{display:block;height:100%}
+
+/* downtime */
+.down-banner{border-radius:var(--r);padding:18px;display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between}
+.down-banner.on{background:var(--bad-soft);border:2px solid var(--bad)}
+.down-banner.off{background:var(--good-soft);border:2px solid var(--good)}
+.down-banner .big{font-family:var(--f-mono);font-size:2.4rem;font-weight:600;line-height:1}
+.down-banner h2{font-size:1.6rem}
+.btn-huge{min-height:64px;padding:12px 22px;font-size:1.15rem;font-family:var(--f-disp);letter-spacing:.04em;text-transform:uppercase;border-radius:var(--r);border:0;font-weight:700}
+.btn-go{background:var(--good);color:#fff}
+.reasons{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:10px}
+.reason{min-height:78px;border-radius:var(--r);border:1px solid var(--line);background:var(--surface);text-align:left;padding:10px 12px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;border-top:5px solid var(--cat)}
+.reason:hover{background:var(--surface-2)}
+.reason.active{background:var(--bad-soft);border-color:var(--bad)}
+.reason b{font-size:1.02rem;font-weight:600;line-height:1.2}
+.reason small{color:var(--muted);font-size:.78rem}
+.chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.75rem;font-weight:600;background:var(--surface-2);color:var(--muted);white-space:nowrap}
+.chip-bad{background:var(--bad-soft);color:var(--bad)} .chip-good{background:var(--good-soft);color:var(--good)} .chip-warn{background:var(--warn-soft);color:var(--warn)}
+td input,td select{border:1px solid var(--line);background:var(--surface);border-radius:4px;padding:4px 6px;width:100%;min-width:110px}
+.x{border:0;background:none;color:var(--muted);font-size:1.1rem;padding:2px 8px}
+.x:hover{color:var(--bad)}
+.pareto{display:flex;flex-direction:column;gap:8px}
+.prow{display:grid;grid-template-columns:minmax(0,9rem) 1fr auto;gap:10px;align-items:center;font-size:.9rem}
+.prow .minibar{height:14px}
+
+/* forms */
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:12px}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field input,.field select,.field textarea{border:1px solid var(--line);background:var(--surface);border-radius:4px;padding:8px 10px;min-height:40px;width:100%}
+.field small{color:var(--muted);font-size:.78rem}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.callout{border-radius:var(--r);padding:12px 14px;background:var(--surface-2);font-size:.92rem}
+.callout.bad{background:var(--bad-soft)} .callout.good{background:var(--good-soft)} .callout.warn{background:var(--warn-soft)}
+.impact{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px;margin-top:10px}
+.impact div{background:var(--surface-2);border-radius:var(--r);padding:10px 12px}
+.impact b{display:block;font-family:var(--f-mono);font-size:1.3rem;font-weight:600;font-variant-numeric:tabular-nums}
+.impact span{font-size:.78rem;color:var(--muted)}
+
+/* stopwatch */
+.watch{background:var(--surface-2);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:10px}
+.watch .el{font-family:var(--f-disp);font-size:1.5rem;font-weight:700}
+.watch .time{font-family:var(--f-mono);font-size:3rem;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.steps{display:flex;flex-wrap:wrap;gap:6px}
+.step{font-size:.78rem;padding:3px 8px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--muted)}
+.step.done{background:var(--good-soft);border-color:transparent;color:var(--good)}
+.step.now{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.tog{border:1px solid var(--line);background:var(--surface);border-radius:4px;padding:4px 8px;font-weight:600;font-size:.8rem;min-width:84px}
+.tog.I{background:var(--bad-soft);color:var(--bad);border-color:transparent}
+.tog.E{background:var(--good-soft);color:var(--good);border-color:transparent}
+
+/* counters */
+.counters{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:10px}
+.counter{border:1px solid var(--line);border-radius:var(--r);padding:10px;display:flex;flex-direction:column;gap:8px}
+.counter .num{font-size:1.6rem;font-weight:600}
+.counter .row{gap:6px}
+.counter .row button{flex:1}
+.bigtap{min-height:96px;font-size:1.3rem;width:100%}
+.dots svg{display:block;width:100%;height:auto}
+details summary{cursor:pointer;font-weight:600}
+.note{font-size:.82rem;color:var(--muted)}
+.hide{display:none}
+@media (max-width:640px){
+  .oeebox .num{font-size:1.5rem}
+  .kpi .big{font-size:1.6rem}
+  .down-banner .big{font-size:1.9rem}
+  .hidesm{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div class="bar">
+  <div class="wrap bar-in">
+    <div class="ident">
+      <h1 id="hLine">Fill Line</h1>
+      <p class="sub" id="hProd"></p>
+    </div>
+    <span class="status st-run" id="hStatus">Running</span>
+    <div class="clockbox"><span class="lbl" id="hClockL">Shift clock</span><span class="num" id="hClock">--</span></div>
+    <div class="clockbox"><span class="lbl">OEE so far</span><div class="oeebox"><span class="num" id="hOee">--</span><span class="note" id="hOeeT"></span></div></div>
+    <div class="ctrls">
+      <button class="btn btn-pri" id="playBtn" data-act="play">▶ Run</button>
+      <select class="btn" id="multSel" aria-label="Simulation speed">
+        <option value="1">Real time</option>
+        <option value="10">10× speed</option>
+        <option value="60">60× (1 hr/min)</option>
+        <option value="300">300×</option>
+      </select>
+      <label class="row note" style="gap:6px"><input type="checkbox" id="autoSim"> Simulate line events</label>
+    </div>
+  </div>
+</div>
+<div class="examplenote" id="exNote"><div class="wrap"><span><b>Example shift.</b> All figures are simulated so you can see how the tools work together. Tap any tool to add your own entries.</span><button class="btn btn-sm" data-act="newshift" id="newShiftBtn">Start a blank shift</button></div></div>
+
+<div class="wrap">
+  <nav class="tabs" role="tablist" id="tabs">
+    <button class="tab" role="tab" data-tab="board">Shift Board</button>
+    <button class="tab" role="tab" data-tab="down">Downtime Logger</button>
+    <button class="tab" role="tab" data-tab="study">Time Study</button>
+    <button class="tab" role="tab" data-tab="speed">Speed &amp; Micro-stops</button>
+    <button class="tab" role="tab" data-tab="quality">Rejects &amp; Fill Check</button>
+    <button class="tab" role="tab" data-tab="whatif">What-If</button>
+    <button class="tab" role="tab" data-tab="setup">Line Setup</button>
+  </nav>
+  <main id="main"></main>
+</div>
+
+<script>
+/* ============================================================
+   DOMAIN CONSTANTS
+   ============================================================ */
+const REASONS = [
+  {id:'filler',    label:'Filler jam',            cat:'breakdown'},
+  {id:'capper',    label:'Capper fault',          cat:'breakdown'},
+  {id:'labeler',   label:'Labeler fault',         cat:'breakdown'},
+  {id:'conveyor',  label:'Conveyor jam',          cat:'breakdown'},
+  {id:'changeover',label:'Changeover',            cat:'changeover'},
+  {id:'cip',       label:'CIP / sanitation',      cat:'changeover'},
+  {id:'starved',   label:'No bottles (starved)',  cat:'flow'},
+  {id:'blocked',   label:'Backed up (blocked)',   cat:'flow'},
+  {id:'material',  label:'Waiting on material',   cat:'support'},
+  {id:'qa',        label:'Waiting on QA release', cat:'support'},
+  {id:'labor',     label:'No operator',           cat:'support'},
+  {id:'other',     label:'Other',                 cat:'support'},
+];
+const RMAP = Object.fromEntries(REASONS.map(r=>[r.id,r]));
+const CATS = {
+  changeover:{label:'Changeover & CIP',    color:'var(--c-co)',    kind:'Availability'},
+  breakdown: {label:'Breakdowns',          color:'var(--c-break)', kind:'Availability'},
+  flow:      {label:'Starved / blocked',   color:'var(--c-flow)',  kind:'Availability'},
+  support:   {label:'Material, QA, labor', color:'var(--c-sup)',   kind:'Availability'},
+  micro:     {label:'Micro-stops',         color:'var(--c-micro)', kind:'Performance'},
+  speed:     {label:'Running below rated', color:'var(--c-speed)', kind:'Performance'},
+  quality:   {label:'Rejects',             color:'var(--c-qual)',  kind:'Quality'},
+};
+const CAT_ORDER = ['changeover','breakdown','flow','support','micro','speed','quality'];
+const REJECTS = [
+  {id:'underfill',label:'Underfill'},{id:'overfill',label:'Overfill'},{id:'cap',label:'Cap / torque'},
+  {id:'label',label:'Label'},{id:'bottle',label:'Damaged bottle'},{id:'other',label:'Other'}];
+// simulation weights
+const EV_W  = {filler:3,capper:2,labeler:3,conveyor:2,starved:2,blocked:2,material:1,qa:.5,labor:.5,other:.5};
+const EV_SPEC = {filler:[3,14],capper:[2,9],labeler:[2,10],conveyor:[1,5],starved:[2,8],blocked:[2,7],material:[4,15],qa:[5,12],labor:[3,10],other:[1,6]};
+const REJ_W = {underfill:.3,cap:.25,label:.25,bottle:.1,overfill:.05,other:.05};
+
+const DEFAULT_CFG = {
+  lineName:'Fill Line 2', product:'500 mL PET still water, 24-pack', shiftStart:'06:00', shiftHrs:10,
+  ratedBpm:300, targetOee:75,
+  breaks:[{at:'08:00',dur:15},{at:'11:00',dur:30},{at:'13:30',dur:15}],
+  perCase:24, valuePerCase:4.50, shiftsPerWeek:4, weeksPerYear:50,
+  microThresholdMin:2, coPerShift:1,
+  labelMl:500, sg:1.000, tareG:18.5, allowMl:10, costPerL:0.35, valves:60,
+  simSpeedPct:94, simRejectPct:0.6, simCoAt:245,
+};
+
+/* ============================================================
+   UTILITIES
+   ============================================================ */
+const $ = (s,el=document)=>el.querySelector(s);
+const $$ = (s,el=document)=>[...el.querySelectorAll(s)];
+const esc = s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pad = n=>String(n).padStart(2,'0');
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const fi = n=>Math.round(n||0).toLocaleString('en-US');
+const f1 = n=>(n||0).toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
+const pct = x=>isFinite(x)?(x*100).toFixed(1)+'%':'--';
+const money = n=>(n<0?'−$':'$')+Math.abs(Math.round(n||0)).toLocaleString('en-US');
+const sgn = n=>(n>=0?'+':'−')+fi(Math.abs(n));
+function mmss(min){const s=Math.max(0,Math.round(min*60));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),ss=s%60;return h?`${h}:${pad(m)}:${pad(ss)}`:`${m}:${pad(ss)}`;}
+function hm(min){min=Math.max(0,Math.round(min));const h=Math.floor(min/60),m=min%60;return h?`${h}h ${pad(m)}m`:`${m} min`;}
+function startMin(){const [h,m]=cfg.shiftStart.split(':').map(Number);return h*60+m;}
+function clock(t){const tot=((startMin()+Math.floor(t))%1440+1440)%1440;return `${pad(Math.floor(tot/60))}:${pad(tot%60)}`;}
+function clockToShift(hhmm){const [h,m]=String(hhmm).split(':').map(Number);return ((h*60+m-startMin())%1440+1440)%1440;}
+let seed = Date.now()%2147483647;
+function rnd(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}
+function pickW(w){const tot=Object.values(w).reduce((a,b)=>a+b,0);let r=rnd()*tot;for(const k in w){r-=w[k];if(r<=0)return k;}return Object.keys(w)[0];}
+function mean(a){return a.length?a.reduce((x,y)=>x+y,0)/a.length:0;}
+function sd(a){if(a.length<2)return 0;const m=mean(a);return Math.sqrt(a.reduce((s,v)=>s+(v-m)**2,0)/(a.length-1));}
+
+/* ============================================================
+   STATE
+   ============================================================ */
+let cfg = {...DEFAULT_CFG, breaks:DEFAULT_CFG.breaks.map(b=>({...b}))};
+let S;
+let tab = 'board';
+const shiftMin = ()=>cfg.shiftHrs*60;
+const breaksMin = ()=>cfg.breaks.map(b=>({start:clockToShift(b.at),dur:+b.dur})).filter(b=>b.start<shiftMin());
+
+function blankStudy(){return {name:'Changeover study',elements:[{id:1,name:'Element 1',type:'I'}],obs:[],allowance:15,nextEl:2};}
+function exampleStudy(){
+  const els=[
+    ['Fetch change parts from crib','E'],['Drain & rinse filler bowl','I'],['Swap star wheels & guide rails','I'],
+    ['Change capper chucks','I'],['Load new labels, set labeler','I'],['Pre-stage caps, labels, cases','E'],
+    ['First-off fill & torque check','I'],['Line clearance paperwork','E']];
+  const base=[6.5,7.0,9.2,5.1,4.6,5.0,4.2,3.1];
+  const jit=[[0.4,-0.3,0.6,0.2,-0.5,0.3,0.1,0.2],[-0.6,0.5,1.8,-0.2,0.4,-0.4,0.3,-0.1],[0.2,-0.2,-0.9,0.4,0.1,0.6,-0.2,0.4]];
+  return {name:'Changeover: 500 mL → 1 L',elements:els.map((e,i)=>({id:i+1,name:e[0],type:e[1]})),
+    obs:jit.map(j=>base.map((b,i)=>Math.round((b+j[i])*60))),allowance:15,nextEl:els.length+1};
+}
+function freshState(){
+  return {t:0,running:false,mult:60,total:0,pauseMin:0,speedPct:cfg.simSpeedPct,
+    hourly:Array(cfg.shiftHrs).fill(0),events:[],active:null,micro:[],
+    rejects:Object.fromEntries(REJECTS.map(r=>[r.id,0])),rejAcc:0,
+    speedChecks:[],fills:[],study:blankStudy(),autoSim:true,coDone:false,example:false,nextId:1,
+    whatIf:Object.fromEntries(CAT_ORDER.map(c=>[c,0])),logRev:0};
+}
+
+/* ============================================================
+   SIMULATION ENGINE  (shift clock in minutes)
+   ============================================================ */
+function inBreak(t){return breaksMin().some(b=>t>=b.start&&t<b.start+b.dur);}
+function startEvent(reason,t,opt={}){
+  if(S.active) endActive(t);
+  S.active={id:S.nextId++,reason,start:t,end:null,auto:!!opt.auto,plannedEnd:opt.plannedEnd??null,note:''};
+  S.logRev++;
+}
+function endActive(t){
+  if(!S.active)return;
+  S.active.end=Math.max(S.active.start,t);
+  S.events.push(S.active); S.active=null; S.logRev++;
+}
+function addMicro(t,sec,src){S.micro.push({t,sec,src});S.pauseMin+=sec/60;}
+function advance(d){
+  const t0=S.t, t1=Math.min(shiftMin(),t0+d); d=t1-t0; if(d<=0){S.running=false;return;}
+  if(S.active&&S.active.plannedEnd!=null&&S.active.plannedEnd<=t1) endActive(S.active.plannedEnd);
+  if(!inBreak(t0)&&!S.active){
+    let run=d;
+    if(S.pauseMin>0){const p=Math.min(S.pauseMin,run);S.pauseMin-=p;run-=p;}
+    if(S.autoSim){S.speedPct+=(rnd()-.5)*.6+(cfg.simSpeedPct-S.speedPct)*.03;S.speedPct=clamp(S.speedPct,80,100);}
+    const made=cfg.ratedBpm*S.speedPct/100*run;
+    S.total+=made;
+    S.hourly[Math.min(S.hourly.length-1,Math.floor(t0/60))]+=made;
+    if(S.autoSim){
+      S.rejAcc+=made*cfg.simRejectPct/100;
+      while(S.rejAcc>=1){S.rejAcc-=1;S.rejects[pickW(REJ_W)]++;}
+      if(!S.coDone&&cfg.coPerShift>0&&t0>=cfg.simCoAt){S.coDone=true;startEvent('changeover',t1,{auto:true,plannedEnd:t1+34+rnd()*8});}
+      else if(rnd()<d/28){const r=pickW(EV_W),sp=EV_SPEC[r];startEvent(r,t1,{auto:true,plannedEnd:t1+sp[0]+rnd()*(sp[1]-sp[0])});}
+      else if(rnd()<d/12){addMicro(t1,15+Math.round(rnd()*45),'sim');}
+    }
+  }
+  S.t=t1;
+  if(S.t>=shiftMin()){endActive(shiftMin());S.running=false;}
+}
+
+/* ============================================================
+   OEE CALCULATION  (single source of truth)
+   Planned production time (PPT) = elapsed − planned breaks
+   Availability = run time / PPT        (stops ≥ threshold)
+   Performance  = total count / (run time × rated BPM)   (short stops + slow running)
+   Quality      = good / total
+   OEE = A × P × Q = good / (PPT × rated)
+   ============================================================ */
+function ov(a0,a1,b0,b1){return Math.max(0,Math.min(a1,b1)-Math.max(a0,b0));}
+function brkOv(a0,a1){return breaksMin().reduce((s,b)=>s+ov(a0,a1,b.start,b.start+b.dur),0);}
+function evDur(e,t){const end=e.end??t;return Math.max(0,(end-e.start)-brkOv(e.start,end));}
+function calc(t=S.t){
+  const rated=cfg.ratedBpm, thr=cfg.microThresholdMin;
+  const pptFull=shiftMin()-brkOv(0,shiftMin());
+  const ppt=t-brkOv(0,t);
+  const byReason={}, byCat={}; CAT_ORDER.forEach(c=>byCat[c]=0);
+  let longDown=0, shortDown=0, shortCount=0;
+  const all=S.active?[...S.events,S.active]:S.events;
+  for(const e of all){
+    const d=evDur(e,t);
+    if(e.end!=null&&d<thr){shortDown+=d;shortCount++;continue;}
+    longDown+=d; byReason[e.reason]=(byReason[e.reason]||0)+d; byCat[RMAP[e.reason].cat]+=d;
+  }
+  const microTapMin=S.micro.reduce((s,m)=>s+m.sec/60,0);
+  const runTime=Math.max(0,ppt-longDown);
+  const ideal=runTime*rated;
+  const total=S.total;
+  const rej=Object.values(S.rejects).reduce((a,b)=>a+b,0);
+  const good=Math.max(0,total-rej);
+  const A=ppt>0?runTime/ppt:0, P=ideal>0?total/ideal:0, Q=total>0?good/total:0, OEE=A*P*Q;
+  const loss={};
+  for(const c of ['changeover','breakdown','flow','support']) loss[c]=byCat[c]*rated;
+  loss.micro=(shortDown+microTapMin)*rated;
+  loss.speed=Math.max(0,ideal-total-loss.micro);
+  loss.quality=rej;
+  const k=ppt>0?pptFull/ppt:0;
+  const proj={}; CAT_ORDER.forEach(c=>proj[c]=loss[c]*k);
+  const capacity=ppt*rated, capFull=pptFull*rated;
+  const projGood=OEE*capFull, target=capFull*cfg.targetOee/100;
+  return {ppt,pptFull,runTime,longDown,shortDown,shortCount,microTapMin,ideal,total,rej,good,A,P,Q,OEE,loss,proj,byReason,byCat,capacity,capFull,projGood,target,k};
+}
+
+/* ============================================================
+   PERSISTENCE (per-browser convenience only)
+   ============================================================ */
+const KEY='fill-line-toolkit-v1';
+let saveT=0;
+function save(force){const now=Date.now();if(!force&&now-saveT<2000)return;saveT=now;
+  try{localStorage.setItem(KEY,JSON.stringify({cfg,S:{...S,running:false},tab}));}catch(e){}}
+function load(){try{const j=JSON.parse(localStorage.getItem(KEY)||'null');
+  if(j&&j.cfg&&j.S){cfg={...DEFAULT_CFG,...j.cfg};S={...freshState(),...j.S};tab=j.tab||'board';return true;}}catch(e){}return false;}
+
+/* ============================================================
+   EXAMPLE SHIFT
+   ============================================================ */
+function loadExample(){
+  S=freshState(); S.example=true; seed=20261202; S.running=true;
+  while(S.t<392&&S.running) advance(.25);
+  S.running=false; S.mult=60;
+  const f=S.events.find(e=>e.reason==='filler'); if(f) f.note='Bottle down at infeed star wheel';
+  const c=S.events.find(e=>e.reason==='changeover'); if(c) c.note='500 mL → 1 L, change parts not staged';
+  S.speedChecks=[{t:95,method:'Turret',bpm:283.1},{t:212,method:'Counter',bpm:279.0},{t:338,method:'Turret',bpm:288.4}];
+  S.fills=[506.2,504.8,508.1,503.9,507.4,505.5,509.0,502.7,506.8,504.1,510.2,505.9,497.6].map(n=>+(n*cfg.sg+cfg.tareG).toFixed(1));
+  S.study=exampleStudy();
+  seed=Date.now()%2147483647;
+}
+
+/* ============================================================
+   HEADER (live)
+   ============================================================ */
+function updateHeader(c){
+  $('#hLine').textContent=cfg.lineName;
+  $('#hProd').textContent=`${cfg.product} · rated ${fi(cfg.ratedBpm)} bottles/min · ${cfg.shiftHrs}-hr shift`;
+  const st=$('#hStatus');
+  let cls='st-run',txt='Running';
+  if(S.t>=shiftMin()){cls='st-end';txt='Shift ended';}
+  else if(S.active){cls='st-down';txt='Down · '+RMAP[S.active.reason].label;}
+  else if(inBreak(S.t)){cls='st-break';txt='Planned break';}
+  st.className='status '+cls; st.textContent=txt;
+  $('#hClock').textContent=`${clock(S.t)}  ·  ${hm(S.t)} in`;
+  $('#hClockL').textContent=S.running?`Shift clock · ${S.mult===1?'live':S.mult+'× sim'}`:'Shift clock · paused';
+  const o=$('#hOee'); o.textContent=pct(c.OEE);
+  o.className='num '+(c.OEE>=cfg.targetOee/100?'pos':c.OEE>=cfg.targetOee/100-.1?'wrn':'neg');
+  $('#hOeeT').textContent=`target ${cfg.targetOee}%`;
+  const pb=$('#playBtn'); pb.textContent=S.running?'❚❚ Pause':(S.t>=shiftMin()?'Shift ended':'▶ Run');
+  pb.disabled=S.t>=shiftMin();
+  if(document.activeElement!==$('#multSel')) $('#multSel').value=String(S.mult);
+  $('#autoSim').checked=S.autoSim;
+  $('#exNote').hidden=!S.example;
+}
+
+/* ============================================================
+   TAB: SHIFT BOARD
+   ============================================================ */
+const T={};
+T.board={
+  build(){return `
+  <div class="stack">
+    <section class="grid kpis" id="kpis"></section>
+    <section class="card">
+      <div class="card-h"><div><h2>Shift timeline</h2><p class="sub">Every stop the line logged, against the planned breaks.</p></div></div>
+      <div class="tl" id="tl"></div>
+      <div class="legend">${CAT_ORDER.slice(0,4).map(c=>`<span><i class="sw" style="background:${CATS[c].color}"></i>${CATS[c].label}</span>`).join('')}
+        <span><i class="sw" style="background:var(--c-good)"></i>Running</span><span><i class="sw" style="background:var(--c-plan)"></i>Planned break</span></div>
+    </section>
+    <div class="grid two">
+      <section class="card">
+        <div class="card-h"><div><h2>Where the bottles went</h2><p class="sub">What the line could have filled at rated speed during planned run time, split into good bottles and each loss.</p></div></div>
+        <div id="lossStack"></div>
+      </section>
+      <section class="card">
+        <div class="card-h"><div><h2>Hour by hour</h2><p class="sub">Target is rated speed × target OEE, with break time taken out of that hour.</p></div></div>
+        <div id="hourly"></div>
+      </section>
+    </div>
+    <details class="card"><summary>How these numbers are worked out</summary>
+      <div class="sub" style="margin-top:10px;max-width:80ch">
+      <p><b>Planned run time</b> = time into the shift minus planned breaks.</p>
+      <p><b>Availability</b> = time the line was actually running ÷ planned run time. Stops of ${cfg.microThresholdMin} minutes or longer count here.</p>
+      <p><b>Performance</b> = bottles filled ÷ (running time × rated speed). Short stops under ${cfg.microThresholdMin} minutes and running below rated speed show up here.</p>
+      <p><b>Quality</b> = good bottles ÷ bottles filled.</p>
+      <p><b>OEE</b> = Availability × Performance × Quality, which is the same as good bottles ÷ (planned run time × rated speed). Every loss in the table on this page is in bottles, so they add back up to the full capacity.</p>
+      <p>End-of-shift projections assume the rest of the shift runs the way it has so far.</p></div>
+    </details>
+  </div>`;},
+  live(){
+    const c=calc();
+    const biggest=CAT_ORDER.slice().sort((a,b)=>c.loss[b]-c.loss[a])[0];
+    const gap=c.projGood-c.target;
+    $('#kpis').innerHTML=`
+      <div class="kpi"><div class="lbl">OEE so far</div><div class="big ${c.OEE>=cfg.targetOee/100?'pos':'neg'}">${pct(c.OEE)}</div>
+        <div class="apq"><span>A <b>${pct(c.A)}</b></span><span>P <b>${pct(c.P)}</b></span><span>Q <b>${pct(c.Q)}</b></span></div></div>
+      <div class="kpi"><div class="lbl">Good bottles</div><div class="big">${fi(c.good)}</div>
+        <div class="small">${fi(c.good/cfg.perCase)} cases · ${fi(c.rej)} rejected</div></div>
+      <div class="kpi"><div class="lbl">Projected end of shift</div><div class="big">${fi(c.projGood/cfg.perCase)} <span style="font-size:1rem">cases</span></div>
+        <div class="small"><span class="${gap>=0?'pos':'neg'}">${sgn(gap/cfg.perCase)} cases</span> vs target of ${fi(c.target/cfg.perCase)}</div></div>
+      <div class="kpi"><div class="lbl">Biggest loss so far</div><div class="big" style="font-family:var(--f-disp);font-size:1.6rem">${c.loss[biggest]>0?CATS[biggest].label:'None yet'}</div>
+        <div class="small">${fi(c.loss[biggest])} bottles · ${hm(c.loss[biggest]/cfg.ratedBpm)} of line time</div></div>`;
+    // timeline
+    const W=1000, sm=shiftMin(), x=t=>t/sm*W;
+    let svg=`<rect x="0" y="0" width="${W}" height="34" fill="var(--surface-2)"/>`;
+    svg+=`<rect x="0" y="0" width="${x(S.t)}" height="34" fill="var(--c-good)"/>`;
+    for(const b of breaksMin()) svg+=`<rect x="${x(b.start)}" y="0" width="${x(b.dur)}" height="34" fill="var(--c-plan)"/>`;
+    const all=S.active?[...S.events,S.active]:S.events;
+    for(const e of all){const end=e.end??S.t;svg+=`<rect x="${x(e.start)}" y="0" width="${Math.max(1.5,x(end-e.start))}" height="34" fill="${CATS[RMAP[e.reason].cat].color}"><title>${esc(RMAP[e.reason].label)} ${clock(e.start)} · ${mmss(end-e.start)}</title></rect>`;}
+    svg+=`<rect x="${x(S.t)-1}" y="0" width="2" height="34" fill="var(--ink)"/>`;
+    const hrs=Array.from({length:cfg.shiftHrs},(_,h)=>`<span>${clock(h*60).slice(0,2)}</span>`).join('');
+    $('#tl').innerHTML=`<svg viewBox="0 0 ${W} 34" preserveAspectRatio="none" role="img" aria-label="Shift timeline">${svg}</svg><div class="tl-hours" style="grid-template-columns:repeat(${cfg.shiftHrs},1fr)">${hrs}</div>`;
+    // loss stack
+    const cap=Math.max(1,c.capacity);
+    const segs=[['good','Good bottles','var(--c-good)',c.good,c.OEE*c.capFull],...CAT_ORDER.map(k=>[k,CATS[k].label,CATS[k].color,c.loss[k],c.proj[k]])];
+    $('#lossStack').innerHTML=`<div class="stackbar">${segs.map(s=>`<div style="width:${s[3]/cap*100}%;background:${s[2]}" title="${esc(s[1])}"></div>`).join('')}</div>
+      <div class="tbl-wrap"><table><thead><tr><th></th><th class="r">Bottles so far</th><th class="r">Line time</th><th class="r">% of capacity</th><th class="r">Full shift (proj.)</th></tr></thead><tbody>
+      ${segs.map(s=>`<tr><td><i class="sw" style="background:${s[2]}"></i>${esc(s[1])}</td><td class="r num">${fi(s[3])}</td><td class="r num">${hm(s[3]/cfg.ratedBpm)}</td><td class="r num">${pct(s[3]/cap)}</td><td class="r num">${fi(s[4])}</td></tr>`).join('')}
+      <tr class="tot"><td>Capacity at rated speed</td><td class="r num">${fi(c.capacity)}</td><td class="r num">${hm(c.ppt)}</td><td class="r num">100.0%</td><td class="r num">${fi(c.capFull)}</td></tr>
+      </tbody></table></div>`;
+    // hourly
+    const curH=Math.min(cfg.shiftHrs-1,Math.floor(S.t/60));
+    let cum=0, rows='', maxT=1;
+    const hr=Array.from({length:cfg.shiftHrs},(_,h)=>{const tgt=(60-brkOv(h*60,h*60+60))*cfg.ratedBpm*cfg.targetOee/100;maxT=Math.max(maxT,tgt,S.hourly[h]||0);return tgt;});
+    for(let h=0;h<cfg.shiftHrs;h++){
+      const fut=S.t<h*60, cur=h===curH&&S.t<shiftMin();
+      let tgt=hr[h];
+      if(cur){const a=h*60;tgt=((S.t-a)-brkOv(a,S.t))*cfg.ratedBpm*cfg.targetOee/100;}
+      const act=S.hourly[h]||0, dl=act-tgt; if(!fut) cum+=dl;
+      rows+=`<tr class="${cur?'cur':fut?'fut':''}"><td class="num">${clock(h*60)}</td><td class="r num">${fi(hr[h])}</td><td class="r num">${fut?'':fi(act)}</td>
+        <td class="hidesm" style="width:28%"><div class="minibar"><span style="width:${fut?0:act/maxT*100}%;background:${dl>=0?'var(--good)':'var(--bad)'}"></span></div></td>
+        <td class="r num ${fut?'':dl>=0?'pos':'neg'}">${fut?'':sgn(dl)}</td><td class="r num ${fut?'':cum>=0?'pos':'neg'}">${fut?'':sgn(cum)}</td></tr>`;
+    }
+    $('#hourly').innerHTML=`<div class="tbl-wrap" style="margin-top:0"><table><thead><tr><th>Hour</th><th class="r">Target</th><th class="r">Filled</th><th class="hidesm"></th><th class="r">+/−</th><th class="r">Running +/−</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="note" style="margin-top:8px">Bottles. The highlighted hour is in progress and its target is pro-rated.</p>`;
+  }
+};
+
+/* ============================================================
+   TAB: DOWNTIME LOGGER
+   ============================================================ */
+let lastLogRev=-1;
+T.down={
+  build(){lastLogRev=-1;return `
+  <div class="stack">
+    <div id="banner"></div>
+    <section class="card">
+      <div class="card-h"><div><h2>What stopped the line?</h2><p class="sub">Tap the reason the moment the line stops. The timer runs until you tap <b>Line running again</b>. Tapping a different reason switches the stop over. Stops under ${cfg.microThresholdMin} min are counted as micro-stops.</p></div></div>
+      <div class="reasons">${REASONS.map(r=>`<button class="reason" data-act="reason" data-id="${r.id}" style="--cat:${CATS[r.cat].color}"><b>${r.label}</b><small>${CATS[r.cat].label}</small></button>`).join('')}</div>
+    </section>
+    <div class="grid two">
+      <section class="card"><div class="card-h"><div><h2>Top reasons this shift</h2><p class="sub">Ranked by bottles lost. Fix the top bar first.</p></div></div><div id="pareto"></div></section>
+      <section class="card"><div class="card-h"><div><h2>Stop log</h2><p class="sub">Correct the reason or add a note. Notes are what maintenance reads.</p></div></div><div id="log"></div></section>
+    </div>
+  </div>`;},
+  live(){
+    const c=calc();
+    const b=$('#banner');
+    if(S.active){
+      const d=evDur(S.active,S.t), r=RMAP[S.active.reason];
+      b.innerHTML=`<div class="down-banner on"><div><div class="lbl">Line down since ${clock(S.active.start)}</div><h2>${esc(r.label)}</h2></div>
+        <div><div class="lbl">Down for</div><div class="big">${mmss(d)}</div></div>
+        <div><div class="lbl">Bottles lost so far</div><div class="big">${fi(d*cfg.ratedBpm)}</div><div class="note">${fi(d*cfg.ratedBpm/cfg.perCase)} cases</div></div>
+        <button class="btn-huge btn-go" data-act="resume">Line running again</button></div>`;
+    } else {
+      const last=S.events[S.events.length-1];
+      b.innerHTML=`<div class="down-banner off"><div><div class="lbl">Status</div><h2>${inBreak(S.t)?'Planned break':S.t>=shiftMin()?'Shift ended':'Line running'}</h2></div>
+        <div><div class="lbl">Stops this shift</div><div class="big">${S.events.length}</div></div>
+        <div><div class="lbl">Downtime</div><div class="big">${hm(c.longDown)}</div><div class="note">${fi(c.longDown*cfg.ratedBpm)} bottles</div></div>
+        <div class="note">${last?`Last stop: ${esc(RMAP[last.reason].label)}, ${mmss(last.end-last.start)} at ${clock(last.start)}`:'No stops logged yet.'}</div></div>`;
+    }
+    $$('.reason').forEach(el=>el.classList.toggle('active',!!S.active&&S.active.reason===el.dataset.id));
+    // pareto
+    const rs=Object.entries(c.byReason).sort((a,b)=>b[1]-a[1]);
+    const mx=rs.length?rs[0][1]:1;
+    const cnt={};for(const e of S.events)if(evDur(e,S.t)>=cfg.microThresholdMin)cnt[e.reason]=(cnt[e.reason]||0)+1;
+    $('#pareto').innerHTML=rs.length?`<div class="pareto">${rs.map(([id,m])=>`<div class="prow"><span>${esc(RMAP[id].label)}</span>
+      <div class="minibar"><span style="width:${m/mx*100}%;background:${CATS[RMAP[id].cat].color}"></span></div>
+      <span class="num" style="font-size:.85rem">${hm(m)} · ${fi(m*cfg.ratedBpm)} btl · ${cnt[id]||1}×</span></div>`).join('')}</div>`:'<p class="note">No stops yet. The chart fills in as you log them.</p>';
+    if(S.logRev!==lastLogRev&&!$('#log').contains(document.activeElement)) this.renderLog();
+  },
+  renderLog(){
+    lastLogRev=S.logRev;
+    const ev=[...S.events].reverse();
+    $('#log').innerHTML=ev.length?`<div class="tbl-wrap" style="margin-top:0;max-height:460px;overflow-y:auto"><table><thead><tr><th>Start</th><th>Reason</th><th class="r">Length</th><th class="r">Bottles</th><th>Note</th><th></th></tr></thead><tbody>
+      ${ev.map(e=>{const d=evDur(e,S.t);const short=d<cfg.microThresholdMin;return `<tr><td class="num">${clock(e.start)}</td>
+      <td><select data-act="evreason" data-id="${e.id}" aria-label="Reason">${REASONS.map(r=>`<option value="${r.id}"${r.id===e.reason?' selected':''}>${r.label}</option>`).join('')}</select></td>
+      <td class="r num">${mmss(d)} ${short?'<span class="chip">micro</span>':''}</td><td class="r num">${fi(d*cfg.ratedBpm)}</td>
+      <td><input data-act="evnote" data-id="${e.id}" value="${esc(e.note)}" placeholder="What happened?" aria-label="Note"></td>
+      <td><button class="x" data-act="evdel" data-id="${e.id}" aria-label="Delete stop">×</button></td></tr>`;}).join('')}
+      </tbody></table></div>`:'<p class="note">Finished stops show here.</p>';
+  }
+};
+
+/* ============================================================
+   TAB: TIME STUDY
+   ============================================================ */
+const sw={running:false,startTs:0,lapTs:0,idx:0,laps:[]};
+let swTimer=null;
+function studyStats(){
+  const st=S.study;
+  const rows=st.elements.map((el,i)=>{const v=st.obs.map(o=>o[i]).filter(x=>x!=null&&isFinite(x));
+    const m=mean(v),s=sd(v);return {el,n:v.length,mean:m,min:v.length?Math.min(...v):0,max:v.length?Math.max(...v):0,cv:m?s/m:0};});
+  const tot=rows.reduce((a,r)=>a+r.mean,0), intl=rows.filter(r=>r.el.type==='I').reduce((a,r)=>a+r.mean,0), ext=tot-intl;
+  return {rows,tot,intl,ext,std:tot*(1+st.allowance/100)};
+}
+T.study={
+  build(){return `
+  <div class="stack">
+    <div class="grid two">
+      <section class="card">
+        <div class="card-h"><div><h2>Stopwatch</h2><p class="sub">List the steps once, then tap <b>Step done</b> as each one finishes. Each full run saves as one observation. Three or more observations give a fair average.</p></div></div>
+        <div class="watch" id="watch"></div>
+      </section>
+      <section class="card">
+        <div class="card-h"><div><h2>Steps in this job</h2><p class="sub"><b>Line stopped</b>: can only be done with the line down. <b>Line running</b>: could be done before the line stops. Tap to switch.</p></div>
+          <div class="row"><button class="btn btn-sm" data-act="studyex">Load example</button><button class="btn btn-sm" data-act="studyclear">Clear study</button></div></div>
+        <div class="field" style="margin-bottom:10px"><label class="lbl" for="stName">Study name</label><input id="stName" data-act="stname" value="${esc(S.study.name)}"></div>
+        <div id="elList"></div>
+        <button class="btn btn-sm" data-act="eladd" style="margin-top:8px">+ Add step</button>
+      </section>
+    </div>
+    <section class="card">
+      <div class="card-h"><div><h2>Results</h2><p class="sub">Average of each step across all observations. Steps flagged <span class="chip chip-warn">inconsistent</span> vary more than 20% run to run, which usually means a missing tool, unclear method or waiting on someone.</p></div>
+        <div class="field" style="width:200px"><label class="lbl" for="stAllow">Allowance %</label><input id="stAllow" type="number" min="0" max="50" step="1" value="${S.study.allowance}" data-act="stallow"><small>Personal, fatigue and delay time</small></div></div>
+      <div id="stResults"></div>
+    </section>
+    <section class="card"><div class="card-h"><div><h2>Impact on a ${cfg.shiftHrs}-hour shift</h2><p class="sub">If every "line running" step is done before the line stops, the line is only down for the "line stopped" steps.</p></div></div><div id="stImpact"></div></section>
+  </div>`;},
+  after(){this.renderEls();this.renderResults();this.renderWatch();},
+  renderEls(){
+    $('#elList').innerHTML=`<div class="tbl-wrap" style="margin-top:0"><table><tbody>${S.study.elements.map((e,i)=>`<tr>
+      <td class="num" style="width:2rem;color:var(--muted)">${i+1}</td>
+      <td><input data-act="elname" data-id="${e.id}" value="${esc(e.name)}" aria-label="Step name"></td>
+      <td style="width:1%"><button class="tog ${e.type}" data-act="eltype" data-id="${e.id}">${e.type==='I'?'Line stopped':'Line running'}</button></td>
+      <td style="width:1%"><button class="x" data-act="eldel" data-id="${e.id}" aria-label="Remove step">×</button></td></tr>`).join('')}</tbody></table></div>`;
+  },
+  renderWatch(){
+    const els=S.study.elements, w=$('#watch'); if(!w)return;
+    const steps=`<div class="steps">${els.map((e,i)=>`<span class="step ${sw.running?(i<sw.idx?'done':i===sw.idx?'now':''):''}">${i+1}. ${esc(e.name)}</span>`).join('')}</div>`;
+    if(!sw.running){
+      w.innerHTML=`<div class="lbl">Ready · observation ${S.study.obs.length+1}</div><div class="el">${esc(els[0]?.name||'Add a step first')}</div><div class="time">0:00.0</div>${steps}
+        <button class="btn-huge btn-go" data-act="swstart" ${els.length?'':'disabled'}>Start timing</button>`;
+    } else {
+      w.innerHTML=`<div class="lbl">Step ${sw.idx+1} of ${els.length} · observation ${S.study.obs.length+1}</div><div class="el">${esc(els[sw.idx].name)}</div>
+        <div class="time" id="swTime">0:00.0</div><div class="note" id="swTot"></div>${steps}
+        <button class="btn-huge btn-go" data-act="swlap">${sw.idx===els.length-1?'Last step done · save':'Step done'}</button>
+        <div class="row"><button class="btn btn-sm" data-act="swskip">Step skipped this time</button><button class="btn btn-sm btn-danger" data-act="swcancel">Discard this run</button></div>`;
+    }
+  },
+  renderResults(){
+    const st=studyStats(), S2=S.study;
+    const r=$('#stResults'); if(!r)return;
+    r.innerHTML=S2.obs.length?`<div class="tbl-wrap" style="margin-top:0"><table><thead><tr><th>#</th><th>Step</th><th>Type</th><th class="r">Runs</th><th class="r">Average</th><th class="r">Fastest</th><th class="r">Slowest</th><th></th></tr></thead><tbody>
+      ${st.rows.map((x,i)=>`<tr><td class="num">${i+1}</td><td>${esc(x.el.name)}</td><td><span class="chip ${x.el.type==='I'?'chip-bad':'chip-good'}">${x.el.type==='I'?'Line stopped':'Line running'}</span></td>
+      <td class="r num">${x.n}</td><td class="r num">${mmss(x.mean/60)}</td><td class="r num">${mmss(x.min/60)}</td><td class="r num">${mmss(x.max/60)}</td>
+      <td>${x.n>1&&x.cv>.2?'<span class="chip chip-warn">inconsistent</span>':''}</td></tr>`).join('')}
+      <tr class="tot"><td></td><td>Average total</td><td></td><td></td><td class="r num">${mmss(st.tot/60)}</td><td colspan="3" class="note">Standard time with ${S2.allowance}% allowance: <b class="num">${mmss(st.std/60)}</b></td></tr>
+      </tbody></table></div>
+      <details style="margin-top:12px"><summary>Raw observations (${S2.obs.length})</summary><div class="tbl-wrap"><table><thead><tr><th>Run</th>${S2.elements.map((_,i)=>`<th class="r">${i+1}</th>`).join('')}<th class="r">Total</th><th></th></tr></thead><tbody>
+      ${S2.obs.map((o,j)=>`<tr><td class="num">${j+1}</td>${S2.elements.map((_,i)=>`<td class="r num">${o[i]==null?'–':mmss(o[i]/60)}</td>`).join('')}<td class="r num">${mmss(o.reduce((a,b)=>a+(b||0),0)/60)}</td><td><button class="x" data-act="obsdel" data-i="${j}" aria-label="Delete run">×</button></td></tr>`).join('')}
+      </tbody></table></div></details>`
+      :'<p class="note">No observations yet. Time the job once with the stopwatch above to see results.</p>';
+    // impact
+    const saveMin=st.ext/60, perShift=saveMin*cfg.coPerShift, btl=perShift*cfg.ratedBpm, cases=btl/cfg.perCase;
+    $('#stImpact').innerHTML=S2.obs.length?`
+      <div class="impact">
+        <div><span>Line down today</span><b>${mmss(st.tot/60)}</b><span>per changeover</span></div>
+        <div><span>Line down if prepped ahead</span><b>${mmss(st.intl/60)}</b><span>only "line stopped" steps</span></div>
+        <div><span>Time given back</span><b class="pos">${mmss(saveMin)}</b><span>× ${cfg.coPerShift} per shift</span></div>
+        <div><span>Extra bottles / shift</span><b class="pos">${fi(btl)}</b><span>${fi(cases)} cases</span></div>
+        <div><span>Per year</span><b class="pos">${money(cases*cfg.valuePerCase*cfg.shiftsPerWeek*cfg.weeksPerYear)}</b><span>${fi(cases*cfg.shiftsPerWeek*cfg.weeksPerYear)} cases</span></div>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="btn btn-pri" data-act="study2wi">Send to What-If</button><span class="note">Changeovers per shift and $ per case are set in Line Setup.</span></div>`
+      :'<p class="note">Impact appears once there is at least one observation.</p>';
+  },
+  tick(){
+    if(!sw.running)return;const now=performance.now();
+    const a=$('#swTime'),b=$('#swTot');
+    if(a){const s=(now-sw.lapTs)/1000;a.textContent=`${Math.floor(s/60)}:${pad(Math.floor(s%60))}.${Math.floor(s*10%10)}`;}
+    if(b){b.textContent=`Run total ${mmss((now-sw.startTs)/60000)}`;}
+  }
+};
+function swStart(){sw.running=true;sw.idx=0;sw.laps=[];sw.startTs=sw.lapTs=performance.now();T.study.renderWatch();
+  clearInterval(swTimer);swTimer=setInterval(()=>T.study.tick(),100);}
+function swLap(skip){const now=performance.now();sw.laps.push(skip?null:Math.round((now-sw.lapTs)/1000));sw.lapTs=now;sw.idx++;
+  if(sw.idx>=S.study.elements.length){S.study.obs.push(sw.laps.slice());sw.running=false;clearInterval(swTimer);T.study.renderResults();save(true);}
+  T.study.renderWatch();}
+function swCancel(){sw.running=false;clearInterval(swTimer);T.study.renderWatch();}
+
+/* ============================================================
+   TAB: SPEED & MICRO-STOPS
+   ============================================================ */
+const turret={running:false,ts:0};
+let cntTimer=null, cntEnd=0;
+T.speed={
+  build(){return `
+  <div class="stack">
+    <div class="grid two">
+      <section class="card">
+        <div class="card-h"><div><h2>Turret speed check</h2><p class="sub">Pick one valve and mark it with tape. Tap <b>Start</b> as it passes a fixed point, then <b>Stop</b> when it comes back around. No counter needed.</p></div></div>
+        <div class="form" style="margin-bottom:12px">
+          <div class="field"><label class="lbl" for="valves">Filling valves on turret</label><input id="valves" type="number" min="1" value="${cfg.valves}"></div>
+          <div class="field"><label class="lbl" for="revs">Turns timed</label><input id="revs" type="number" min="1" value="1"><small>More turns = more accurate</small></div>
+        </div>
+        <button class="btn-huge btn-go" style="width:100%" data-act="turret" id="turretBtn">Start</button>
+        <div id="turretOut" class="note" style="margin-top:8px"></div>
+      </section>
+      <section class="card">
+        <div class="card-h"><div><h2>Counter speed check</h2><p class="sub">Write down the filler counter, tap <b>Start 60 s</b>, then type the new reading when the timer ends.</p></div></div>
+        <div class="form">
+          <div class="field"><label class="lbl" for="c0">Counter at start</label><input id="c0" type="number" inputmode="numeric" placeholder="e.g. 1048220"></div>
+          <div class="field"><label class="lbl" for="c1">Counter at end</label><input id="c1" type="number" inputmode="numeric"></div>
+          <div class="field"><label class="lbl" for="csec">Seconds</label><input id="csec" type="number" value="60" min="5"></div>
+        </div>
+        <div class="row" style="margin-top:12px"><button class="btn" data-act="cntstart" id="cntBtn">Start 60 s</button><button class="btn btn-pri" data-act="cntsave">Save check</button></div>
+        <div id="cntOut" class="note" style="margin-top:8px"></div>
+      </section>
+    </div>
+    <section class="card"><div class="card-h"><div><h2>Speed checks this shift</h2><p class="sub">Each bottle per minute below rated, over a full shift of running, is ${fi(calc().pptFull)} bottles.</p></div></div><div id="spdList"></div></section>
+    <div class="grid two">
+      <section class="card">
+        <div class="card-h"><div><h2>Micro-stop tally</h2><p class="sub">For the quick stops nobody logs: a bottle down, a cap chute hang-up, a sensor blip. One tap each.</p></div></div>
+        <div class="field" style="margin-bottom:10px;max-width:260px"><label class="lbl" for="microSec">Typical length</label>
+          <select id="microSec"><option value="15">15 seconds</option><option value="30" selected>30 seconds</option><option value="60">1 minute</option><option value="90">90 seconds</option></select></div>
+        <button class="btn btn-pri bigtap" data-act="micro">+ Micro-stop</button>
+      </section>
+      <section class="card"><div class="card-h"><div><h2>Micro-stops add up</h2></div></div><div id="microOut"></div></section>
+    </div>
+  </div>`;},
+  live(){
+    const c=calc();
+    const L=S.speedChecks;
+    $('#spdList').innerHTML=L.length?`<div class="tbl-wrap" style="margin-top:0"><table><thead><tr><th>Time</th><th>Method</th><th class="r">Bottles/min</th><th class="r">% of rated</th><th class="r">Lost per hour</th><th class="r">Lost per shift if it stays</th><th></th></tr></thead><tbody>
+      ${[...L].reverse().map((s,ri)=>{const i=L.length-1-ri;const gap=cfg.ratedBpm-s.bpm;const p=s.bpm/cfg.ratedBpm;return `<tr><td class="num">${clock(s.t)}</td><td>${s.method}</td><td class="r num">${f1(s.bpm)}</td>
+      <td class="r"><span class="chip ${p>=.97?'chip-good':p>=.9?'chip-warn':'chip-bad'}">${pct(p)}</span></td><td class="r num">${fi(Math.max(0,gap)*60)}</td>
+      <td class="r num">${fi(Math.max(0,gap)*c.pptFull)} btl · ${money(Math.max(0,gap)*c.pptFull/cfg.perCase*cfg.valuePerCase)}</td><td><button class="x" data-act="spddel" data-i="${i}" aria-label="Delete check">×</button></td></tr>`;}).join('')}
+      </tbody></table></div>`:'<p class="note">No checks yet. A check every two hours catches a line that has been turned down.</p>';
+    const now=S.t, last60=S.micro.filter(m=>m.t>now-60).length;
+    const shortEv=c.shortCount, mins=c.microTapMin+c.shortDown, perHr=c.ppt>0?(S.micro.length+shortEv)/(c.ppt/60):0;
+    $('#microOut').innerHTML=`<div class="impact" style="margin-top:0">
+      <div><span>Micro-stops this shift</span><b>${S.micro.length+shortEv}</b><span>${S.micro.length} tapped · ${shortEv} short logged stops</span></div>
+      <div><span>Last 60 min</span><b>${last60}</b><span>${f1(perHr)} per hour average</span></div>
+      <div><span>Line time lost</span><b>${hm(mins)}</b><span>${fi(c.loss.micro)} bottles</span></div>
+      <div><span>Projected full shift</span><b class="neg">${fi(c.proj.micro/cfg.perCase)}</b><span>cases · ${money(c.proj.micro/cfg.perCase*cfg.valuePerCase)}</span></div></div>
+      <p class="note" style="margin-top:10px">A 30-second stop ${fi(perHr)} times an hour costs ${hm(perHr*.5*cfg.shiftHrs)} of filling per shift, about the same as one long breakdown.</p>`;
+  }
+};
+
+/* ============================================================
+   TAB: REJECTS & FILL CHECK
+   ============================================================ */
+function fillStats(){
+  const net=S.fills.map(g=>(g-cfg.tareG)/cfg.sg);
+  const m=mean(net),s=sd(net);
+  return {net,m,s,n:net.length,min:net.length?Math.min(...net):0,max:net.length?Math.max(...net):0,
+    under:net.filter(v=>v<cfg.labelMl).length, bad:net.filter(v=>v<cfg.labelMl-cfg.allowMl).length,
+    give:Math.max(0,m-cfg.labelMl), tgt:cfg.labelMl+2*s};
+}
+T.quality={
+  build(){return `
+  <div class="stack">
+    <section class="card">
+      <div class="card-h"><div><h2>Reject tally</h2><p class="sub">Count bottles pulled from the line by reason. These come straight off good output.</p></div><div id="qSum" class="note"></div></div>
+      <div class="counters">${REJECTS.map(r=>`<div class="counter"><span class="lbl">${r.label}</span><span class="num" id="rj-${r.id}">0</span>
+        <div class="row"><button class="btn btn-sm" data-act="rej" data-id="${r.id}" data-n="1">+1</button><button class="btn btn-sm" data-act="rej" data-id="${r.id}" data-n="10">+10</button><button class="btn btn-sm" data-act="rej" data-id="${r.id}" data-n="-1" aria-label="Remove one">−1</button></div></div>`).join('')}</div>
+    </section>
+    <div class="grid two">
+      <section class="card">
+        <div class="card-h"><div><h2>Fill weight check</h2><p class="sub">Weigh full bottles on the scale, one from each of several valves. The tool converts grams to mL and shows how much product you are giving away.</p></div></div>
+        <div class="form">
+          <div class="field"><label class="lbl" for="fLabel">Label volume (mL)</label><input id="fLabel" type="number" value="${cfg.labelMl}"></div>
+          <div class="field"><label class="lbl" for="fTare">Empty bottle + cap (g)</label><input id="fTare" type="number" step="0.1" value="${cfg.tareG}"></div>
+          <div class="field"><label class="lbl" for="fSg">Product density (g/mL)</label><input id="fSg" type="number" step="0.001" value="${cfg.sg}"></div>
+          <div class="field"><label class="lbl" for="fAllow">Allowed shortfall (mL)</label><input id="fAllow" type="number" step="0.5" value="${cfg.allowMl}"><small>From your spec / regulation</small></div>
+        </div>
+        <div class="row" style="margin-top:12px;align-items:flex-end">
+          <div class="field" style="flex:1 1 180px"><label class="lbl" for="fIn">Full bottle weight (g)</label><input id="fIn" type="number" step="0.1" inputmode="decimal" placeholder="e.g. 524.6"></div>
+          <button class="btn btn-pri" data-act="filladd">Add</button>
+        </div>
+        <p class="note" style="margin-top:6px">Press Enter to add each weight. You can paste a list separated by spaces or commas.</p>
+        <div class="row" style="margin-top:8px"><button class="btn btn-sm" data-act="fillclear">Clear samples</button></div>
+      </section>
+      <section class="card"><div class="card-h"><div><h2>Fill results</h2></div></div><div id="fillOut"></div></section>
+    </div>
+  </div>`;},
+  live(){
+    const c=calc();
+    REJECTS.forEach(r=>{const el=$('#rj-'+r.id);if(el)el.textContent=fi(S.rejects[r.id]);});
+    $('#qSum').innerHTML=`Quality <b class="num">${pct(c.Q)}</b> · ${fi(c.rej)} rejected of ${fi(c.total)} · projected ${fi(c.proj.quality)} for the shift`;
+  },
+  renderFill(){
+    const f=fillStats(), c=calc(), out=$('#fillOut'); if(!out)return;
+    if(!f.n){out.innerHTML='<p class="note">Add bottle weights to see the average fill and giveaway.</p>';return;}
+    const bottles=c.projGood, L=f.give*bottles/1000, cost=L*cfg.costPerL, yr=cost*cfg.shiftsPerWeek*cfg.weeksPerYear;
+    const saveTgt=Math.max(0,f.m-f.tgt)*bottles/1000*cfg.costPerL*cfg.shiftsPerWeek*cfg.weeksPerYear;
+    // dot plot
+    const W=600,H=150,pl=44,pr=10,pt=10,pb=22;
+    const lo=Math.min(f.min,cfg.labelMl-cfg.allowMl)-2, hi=Math.max(f.max,f.tgt)+2;
+    const y=v=>pt+(hi-v)/(hi-lo)*(H-pt-pb), x=i=>pl+(f.n===1?.5:i/(f.n-1))*(W-pl-pr);
+    const line=(v,col,lab,dash)=>`<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="${col}" stroke-width="1.5" ${dash?'stroke-dasharray="5 4"':''}/><text x="${pl-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="${col}" font-family="IBM Plex Mono,monospace">${Math.round(v)}</text><text x="${W-pr}" y="${y(v)-4}" text-anchor="end" font-size="11" fill="${col}">${lab}</text>`;
+    let svg=line(cfg.labelMl,'var(--ink)','label')+line(cfg.labelMl-cfg.allowMl,'var(--bad)','allowed minimum',1)+line(f.m,'var(--accent)','average',1);
+    f.net.forEach((v,i)=>{svg+=`<circle cx="${x(i)}" cy="${y(v)}" r="5" fill="${v<cfg.labelMl-cfg.allowMl?'var(--bad)':v<cfg.labelMl?'var(--warn)':'var(--c-good)'}"><title>Sample ${i+1}: ${f1(v)} mL</title></circle>`;});
+    svg+=`<text x="${pl}" y="${H-6}" font-size="11" fill="var(--muted)">sample 1</text><text x="${W-pr}" y="${H-6}" font-size="11" fill="var(--muted)" text-anchor="end">sample ${f.n}</text>`;
+    let flag='';
+    if(f.bad) flag+=`<div class="callout bad"><b>${f.bad} bottle${f.bad>1?'s':''} below the allowed minimum.</b> Hold product from those valves and check the valve and level probe before running on.</div>`;
+    if(f.m<cfg.labelMl) flag+=`<div class="callout bad"><b>Average is under the label.</b> This is a compliance risk. Raise the fill set point now.</div>`;
+    else if(f.under) flag+=`<div class="callout warn">${f.under} sample${f.under>1?'s':''} under label but within the allowed shortfall.</div>`;
+    if(f.n<10) flag+=`<div class="callout">Weigh at least 10 bottles from different valves before changing the set point.</div>`;
+    out.innerHTML=`<div class="dots"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Fill volume by sample">${svg}</svg></div>
+      <div class="impact">
+        <div><span>Average fill</span><b>${f1(f.m)} mL</b><span>σ ${f1(f.s)} mL · ${f.n} bottles</span></div>
+        <div><span>Giveaway per bottle</span><b class="${f.give>0?'wrn':''}">${f1(f.give)} mL</b><span>over label</span></div>
+        <div><span>Giveaway per shift</span><b class="neg">${fi(L)} L</b><span>${money(cost)} of product</span></div>
+        <div><span>Per year</span><b class="neg">${money(yr)}</b><span>${cfg.shiftsPerWeek} shifts/wk × ${cfg.weeksPerYear} wk</span></div>
+      </div>
+      <div class="callout ${saveTgt>0?'good':''}" style="margin-top:10px">Suggested average: <b class="num">${f1(f.tgt)} mL</b> (label + 2σ). ${saveTgt>0?`Running at that average saves about <b>${money(saveTgt)}</b> a year.`:'Current average is at or under this; do not lower it.'} Confirm any change against your net-contents requirements before adjusting.</div>
+      <div class="stack" style="gap:8px;margin-top:10px">${flag}</div>
+      <details style="margin-top:10px"><summary>Samples (${f.n})</summary><div class="row" style="margin-top:8px;gap:6px">${f.net.map((v,i)=>`<span class="chip">${f1(v)} mL <button class="x" style="padding:0 2px" data-act="filldel" data-i="${i}" aria-label="Remove sample">×</button></span>`).join('')}</div></details>`;
+  },
+  after(){this.renderFill();}
+};
+
+/* ============================================================
+   TAB: WHAT-IF
+   ============================================================ */
+T.whatif={
+  build(){return `
+  <div class="stack">
+    <section class="card">
+      <div class="card-h"><div><h2>What is it worth to fix?</h2><p class="sub">Start from this shift's projected losses. Drag a slider to say how much of that loss you think you can win back. The totals show what it adds to every ${cfg.shiftHrs}-hour shift.</p></div>
+        <button class="btn btn-sm" data-act="wireset">Reset sliders</button></div>
+      <div class="tbl-wrap" style="margin-top:0"><table><thead><tr><th>Loss</th><th class="r">Projected loss / shift</th><th style="min-width:180px">Win back</th><th class="r">Bottles gained</th></tr></thead><tbody id="wiRows">
+      ${CAT_ORDER.map(k=>`<tr><td><i class="sw" style="background:${CATS[k].color}"></i>${CATS[k].label}<div class="note">${CATS[k].kind}</div></td><td class="r num" id="wiL-${k}"></td>
+      <td><div class="row" style="flex-wrap:nowrap"><input type="range" min="0" max="100" step="5" value="${S.whatIf[k]}" data-act="wi" data-k="${k}" id="wi-${k}" style="flex:1;min-width:100px" aria-label="${CATS[k].label} reduction"><span class="num" id="wiP-${k}" style="width:3.2rem;text-align:right">${S.whatIf[k]}%</span></div></td>
+      <td class="r num pos" id="wiG-${k}"></td></tr>`).join('')}
+      </tbody></table></div>
+    </section>
+    <section class="card"><div class="card-h"><div><h2>Result</h2></div></div><div id="wiOut"></div></section>
+  </div>`;},
+  live(){
+    const c=calc();let gain=0;
+    for(const k of CAT_ORDER){const g=c.proj[k]*S.whatIf[k]/100;gain+=g;
+      $('#wiL-'+k).textContent=`${fi(c.proj[k])} btl · ${hm(c.proj[k]/cfg.ratedBpm)}`;$('#wiG-'+k).textContent=g?'+'+fi(g):'';}
+    const newGood=c.projGood+gain, newOee=c.capFull?newGood/c.capFull:0, cases=gain/cfg.perCase, val=cases*cfg.valuePerCase;
+    const wk=cfg.shiftsPerWeek, yr=cfg.shiftsPerWeek*cfg.weeksPerYear;
+    $('#wiOut').innerHTML=`<div class="impact" style="margin-top:0">
+      <div><span>OEE</span><b>${pct(c.OEE)} → <span class="pos">${pct(newOee)}</span></b><span>${gain?`+${f1((newOee-c.OEE)*100)} points`:'move a slider'}</span></div>
+      <div><span>Per shift</span><b class="pos">+${fi(cases)}</b><span>cases · ${hm(gain/cfg.ratedBpm)} of filling</span></div>
+      <div><span>Per week</span><b class="pos">${money(val*wk)}</b><span>${fi(cases*wk)} cases · ${wk} shifts</span></div>
+      <div><span>Per year</span><b class="pos">${money(val*yr)}</b><span>${fi(cases*yr)} cases</span></div></div>
+      <p class="note" style="margin-top:10px">Value uses ${money(cfg.valuePerCase)}/case (set in Line Setup). Check whether downstream (packer, palletizer) can absorb the extra rate before you count it.</p>`;
+  }
+};
+
+/* ============================================================
+   TAB: LINE SETUP
+   ============================================================ */
+T.setup={
+  build(){const fld=(id,l,v,t='number',x='')=>`<div class="field"><label class="lbl" for="cf-${id}">${l}</label><input id="cf-${id}" data-cf="${id}" type="${t}" value="${esc(v)}" ${t==='number'?'step="any"':''}>${x?`<small>${x}</small>`:''}</div>`;
+  return `
+  <div class="stack">
+    <section class="card"><div class="card-h"><div><h2>Line</h2></div></div><div class="form">
+      ${fld('lineName','Line name',cfg.lineName,'text')}${fld('product','Product / SKU',cfg.product,'text')}
+      ${fld('ratedBpm','Rated speed (bottles/min)',cfg.ratedBpm,'number','Nameplate or validated speed for this SKU')}
+      ${fld('targetOee','Target OEE %',cfg.targetOee)}${fld('valves','Filling valves',cfg.valves)}
+      ${fld('microThresholdMin','Micro-stop cutoff (min)',cfg.microThresholdMin,'number','Stops shorter than this count as performance loss')}
+    </div></section>
+    <section class="card"><div class="card-h"><div><h2>Shift</h2><p class="sub">Changing shift length or start time resets the hour-by-hour board.</p></div></div><div class="form">
+      ${fld('shiftStart','Shift start',cfg.shiftStart,'time')}${fld('shiftHrs','Shift length (hours)',cfg.shiftHrs)}
+      ${fld('coPerShift','Changeovers per shift',cfg.coPerShift)}${fld('shiftsPerWeek','Shifts per week',cfg.shiftsPerWeek)}${fld('weeksPerYear','Weeks per year',cfg.weeksPerYear)}
+    </div>
+    <h3 style="margin-top:16px">Planned breaks</h3>
+    <div class="form" style="margin-top:8px">${cfg.breaks.map((b,i)=>`<div class="field"><label class="lbl" for="bk-at-${i}">Break ${i+1} start</label><input id="bk-at-${i}" type="time" value="${b.at}"></div><div class="field"><label class="lbl" for="bk-d-${i}">Minutes</label><input id="bk-d-${i}" type="number" value="${b.dur}"></div>`).join('')}</div></section>
+    <section class="card"><div class="card-h"><div><h2>Money</h2></div></div><div class="form">
+      ${fld('perCase','Bottles per case',cfg.perCase)}${fld('valuePerCase','Contribution per case ($)',cfg.valuePerCase,'number','Use margin, not sell price')}
+      ${fld('costPerL','Product cost per litre ($)',cfg.costPerL)}
+    </div></section>
+    <section class="card"><div class="card-h"><div><h2>Simulation</h2><p class="sub">Only used when "Simulate line events" is on.</p></div></div><div class="form">
+      ${fld('simSpeedPct','Typical running speed %',cfg.simSpeedPct)}${fld('simRejectPct','Typical reject rate %',cfg.simRejectPct)}
+    </div></section>
+    <div class="row"><button class="btn btn-pri" data-act="cfgsave">Save setup</button><span class="note" id="cfgMsg"></span></div>
+    <details class="card"><summary>Notes for building this into the maintenance app</summary>
+      <div class="sub" style="max-width:85ch;margin-top:10px">
+      <p>Each tool maps to one table keyed on <code>production_lines.id</code>: <code>shift_runs</code>, <code>downtime_events</code>, <code>micro_stops</code>, <code>reject_counts</code>, <code>speed_checks</code>, <code>fill_samples</code>, <code>time_studies</code> + <code>time_study_steps</code> + <code>time_study_observations</code>. Full schema and port plan are in <code>prototypes/FILL_LINE_TOOLKIT.md</code>.</p>
+      <p>The <code>calc()</code> function in this page is the single place OEE is worked out. Port it as-is to <code>src/utils/oee.ts</code> and unit-test it against the loss table (losses + good must equal capacity).</p>
+      <p>A downtime event that becomes a work order should create an <code>observations</code> row so it lands in the existing maintenance flow.</p></div>
+    </details>
+  </div>`;},
+  save(){
+    const g=id=>$('#cf-'+id)?.value;
+    const num=['ratedBpm','targetOee','valves','microThresholdMin','shiftHrs','coPerShift','shiftsPerWeek','weeksPerYear','perCase','valuePerCase','costPerL','simSpeedPct','simRejectPct'];
+    const old={hrs:cfg.shiftHrs,start:cfg.shiftStart};
+    const bad=[];
+    for(const k of num){const v=parseFloat(g(k));if(!isFinite(v)||v<0){bad.push(k);continue;}cfg[k]=v;}
+    cfg.shiftHrs=clamp(Math.round(cfg.shiftHrs),1,16);
+    if(cfg.ratedBpm<=0)cfg.ratedBpm=1; if(cfg.perCase<=0)cfg.perCase=1;
+    cfg.lineName=g('lineName')||cfg.lineName; cfg.product=g('product')||cfg.product; cfg.shiftStart=g('shiftStart')||cfg.shiftStart;
+    cfg.breaks=cfg.breaks.map((b,i)=>({at:$('#bk-at-'+i).value||b.at,dur:Math.max(0,parseFloat($('#bk-d-'+i).value)||0)}));
+    if(old.hrs!==cfg.shiftHrs||old.start!==cfg.shiftStart){S.hourly=Array(cfg.shiftHrs).fill(0);S.t=Math.min(S.t,shiftMin());}
+    save(true);
+    $('#cfgMsg').textContent=bad.length?`Saved. Kept the old value for: ${bad.join(', ')} (must be a number ≥ 0).`:'Saved.';
+  }
+};
+
+/* ============================================================
+   RENDER & EVENTS
+   ============================================================ */
+function showTab(t){
+  tab=t;$$('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
+  $('#main').innerHTML=T[t].build(); T[t].after&&T[t].after(); T[t].live&&T[t].live(); save(true);
+}
+function rebuild(){showTab(tab);}
+
+document.addEventListener('click',e=>{
+  const tb=e.target.closest('.tab'); if(tb){showTab(tb.dataset.tab);return;}
+  const b=e.target.closest('[data-act]'); if(!b)return;
+  const a=b.dataset.act, id=b.dataset.id;
+  switch(a){
+    case 'play': if(S.t<shiftMin()){S.running=!S.running;} break;
+    case 'newshift':
+      if(b.dataset.armed){S=freshState();S.autoSim=false;delete b.dataset.armed;b.textContent='Start a blank shift';rebuild();}
+      else{b.dataset.armed='1';b.textContent='Tap again to clear all data';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='Start a blank shift';}},4000);}
+      break;
+    case 'reason': if(S.t>=shiftMin())break; if(S.active&&S.active.reason===id)break; startEvent(id,S.t); if(S.active)S.active.auto=false; break;
+    case 'resume': endActive(S.t); break;
+    case 'evdel': S.events=S.events.filter(x=>x.id!=id); S.logRev++; break;
+    case 'micro': addMicro(S.t,+$('#microSec').value,'tap'); b.textContent='✓ Logged'; setTimeout(()=>{if(b.isConnected)b.textContent='+ Micro-stop';},600); break;
+    case 'rej': S.rejects[id]=Math.max(0,S.rejects[id]+(+b.dataset.n)); break;
+    case 'turret':{
+      if(!turret.running){turret.running=true;turret.ts=performance.now();b.textContent='Stop';b.classList.remove('btn-go');b.style.background='var(--bad)';b.style.color='#fff';$('#turretOut').textContent='Timing… tap Stop when the marked valve is back.';}
+      else{const sec=(performance.now()-turret.ts)/1000;turret.running=false;b.textContent='Start';b.style.background='';b.style.color='';b.classList.add('btn-go');
+        const v=+$('#valves').value||cfg.valves, r=+$('#revs').value||1, bpm=v*r/sec*60;
+        if(sec<1){$('#turretOut').textContent='That was under a second. Try again.';break;}
+        S.speedChecks.push({t:S.t,method:'Turret',bpm});
+        $('#turretOut').innerHTML=`<b>${f1(bpm)} bottles/min</b> (${pct(bpm/cfg.ratedBpm)} of rated). ${r} turn${r>1?'s':''} of ${v} valves in ${sec.toFixed(1)} s.`;}
+      break;}
+    case 'cntstart':{const s=+$('#csec').value||60;cntEnd=performance.now()+s*1000;clearInterval(cntTimer);
+      cntTimer=setInterval(()=>{const left=(cntEnd-performance.now())/1000;const btn=$('#cntBtn');if(!btn){clearInterval(cntTimer);return;}
+        if(left<=0){clearInterval(cntTimer);btn.textContent='Start 60 s';$('#cntOut').innerHTML='<b>Time.</b> Read the counter now and type it in.';$('#c1').focus();}
+        else btn.textContent=`${Math.ceil(left)} s…`;},200);break;}
+    case 'cntsave':{const c0=+$('#c0').value,c1=+$('#c1').value,s=+$('#csec').value||60;
+      if(!(c1>c0)){$('#cntOut').textContent='End reading must be larger than the start reading.';break;}
+      const bpm=(c1-c0)/s*60;S.speedChecks.push({t:S.t,method:'Counter',bpm});
+      $('#cntOut').innerHTML=`<b>${f1(bpm)} bottles/min</b> (${pct(bpm/cfg.ratedBpm)} of rated). Saved.`;$('#c0').value=c1;$('#c1').value='';break;}
+    case 'spddel': S.speedChecks.splice(+b.dataset.i,1); break;
+    case 'filladd': addFills(); break;
+    case 'filldel': S.fills.splice(+b.dataset.i,1); T.quality.renderFill(); break;
+    case 'fillclear': S.fills=[]; T.quality.renderFill(); break;
+    case 'swstart': swStart(); break;
+    case 'swlap': swLap(false); break;
+    case 'swskip': swLap(true); break;
+    case 'swcancel': swCancel(); break;
+    case 'eladd': if(sw.running)break; S.study.elements.push({id:S.study.nextEl++,name:'New step',type:'I'}); S.study.obs.forEach(o=>o.push(null)); T.study.renderEls(); T.study.renderResults(); T.study.renderWatch(); break;
+    case 'eldel':{if(sw.running)break;const i=S.study.elements.findIndex(x=>x.id==id);if(i<0)break;S.study.elements.splice(i,1);S.study.obs.forEach(o=>o.splice(i,1));T.study.renderEls();T.study.renderResults();T.study.renderWatch();break;}
+    case 'eltype':{const el=S.study.elements.find(x=>x.id==id);el.type=el.type==='I'?'E':'I';T.study.renderEls();T.study.renderResults();break;}
+    case 'obsdel': S.study.obs.splice(+b.dataset.i,1); T.study.renderResults(); T.study.renderWatch(); break;
+    case 'studyex': if(sw.running)swCancel(); S.study=exampleStudy(); rebuild(); break;
+    case 'studyclear': if(sw.running)swCancel(); S.study=blankStudy(); rebuild(); break;
+    case 'study2wi':{const st=studyStats(),c=calc();const save=st.ext/60*cfg.coPerShift*cfg.ratedBpm;
+      S.whatIf.changeover=c.proj.changeover>0?clamp(Math.round(save/c.proj.changeover*100/5)*5,0,100):0;showTab('whatif');break;}
+    case 'wireset': CAT_ORDER.forEach(k=>S.whatIf[k]=0); rebuild(); break;
+    case 'cfgsave': T.setup.save(); updateHeader(calc()); break;
+  }
+  save(true);
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.id==='multSel'){S.mult=+t.value;}
+  else if(t.id==='autoSim'){S.autoSim=t.checked;}
+  else if(t.dataset.act==='evreason'){const ev=S.events.find(x=>x.id==t.dataset.id);if(ev){ev.reason=t.value;}}
+  else if(t.dataset.act==='evnote'){const ev=S.events.find(x=>x.id==t.dataset.id);if(ev)ev.note=t.value;}
+  else if(t.dataset.act==='stallow'){S.study.allowance=clamp(+t.value||0,0,50);T.study.renderResults();}
+  else if(['fLabel','fTare','fSg','fAllow'].includes(t.id)){
+    const m={fLabel:'labelMl',fTare:'tareG',fSg:'sg',fAllow:'allowMl'};const v=parseFloat(t.value);
+    if(isFinite(v)&&v>0)cfg[m[t.id]]=v; else t.value=cfg[m[t.id]];
+    T.quality.renderFill();
+  }
+  save(true);
+});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset.act==='wi'){S.whatIf[t.dataset.k]=+t.value;$('#wiP-'+t.dataset.k).textContent=t.value+'%';T.whatif.live();}
+  else if(t.dataset.act==='elname'){const el=S.study.elements.find(x=>x.id==t.dataset.id);if(el)el.name=t.value;}
+  else if(t.dataset.act==='stname'){S.study.name=t.value;}
+});
+document.addEventListener('focusout',e=>{if(e.target.dataset?.act==='elname'){T.study.renderResults();if(!sw.running)T.study.renderWatch();save(true);}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='fIn'){e.preventDefault();addFills();}});
+function addFills(){
+  const inp=$('#fIn');const vals=inp.value.split(/[\s,;]+/).map(parseFloat).filter(v=>isFinite(v)&&v>cfg.tareG);
+  if(!vals.length){inp.setCustomValidity?.('');return;}
+  S.fills.push(...vals);inp.value='';inp.focus();T.quality.renderFill();save(true);
+}
+
+/* ============================================================
+   LOOP
+   ============================================================ */
+let last=performance.now();
+setInterval(()=>{
+  const now=performance.now(), dt=Math.min(5,(now-last)/1000); last=now;
+  if(S.running){let d=dt*S.mult/60;while(d>1e-9&&S.running){const s=Math.min(d,.25);advance(s);d-=s;}}
+  const c=calc(); updateHeader(c);
+  if(T[tab].live) T[tab].live();
+  if(tab==='quality'&&S.running&&Math.random()<.1) T.quality.renderFill();
+  save(false);
+},250);
+
+if(!load()) loadExample();
+showTab(tab);
+updateHeader(calc());
+</script>
